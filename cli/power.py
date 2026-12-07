@@ -1,8 +1,14 @@
 """Power usage recording and reports backed exclusively by power.log."""
 
+import csv
 import fcntl
 import json
+import math
 import os
+import re
+import shutil
+import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +31,8 @@ class PowerReading:
     max_energy_j: float | None = None
     power_w: float | None = None
     label: str | None = None
+    scope: str = "component"
+    include_in_total: bool = True
 
 
 class PowerMeter(Protocol):
@@ -37,10 +45,13 @@ class LinuxPowercapMeter:
     """Read cumulative energy counters exposed by Linux powercap drivers."""
 
     method = "linux-powercap"
-    roots = (Path("/sys/class/powercap"), Path("/sys/class/power_cap"))
 
-    def snapshot(self):
+    def __init__(self, roots=None):
+        self.roots = tuple(roots or (Path("/sys/class/powercap"), Path("/sys/class/power_cap")))
+
+    def snapshot(self) -> list[PowerReading]:
         readings = []
+        seen_counters = set()
         for root in self.roots:
             if not root.is_dir():
                 continue
@@ -58,21 +69,153 @@ class LinuxPowercapMeter:
                     except OSError:
                         continue
                 for zone in zones:
+                    energy_path = zone / "energy_uj"
+                    counter_path = energy_path.resolve()
+                    if counter_path in seen_counters:
+                        continue
+                    seen_counters.add(counter_path)
                     try:
-                        energy_j = int((zone / "energy_uj").read_text().strip()) / 1_000_000
+                        energy_j = int(energy_path.read_text().strip()) / 1_000_000
                         max_path = zone / "max_energy_range_uj"
                         max_energy_j = int(max_path.read_text().strip()) / 1_000_000 if max_path.is_file() else None
                         label_path = zone / "name"
                         label = label_path.read_text().strip() if label_path.is_file() else zone.name
                     except (OSError, ValueError):
                         continue
-                    domain = zone.relative_to(root).as_posix()
+                    try:
+                        domain = zone.resolve().relative_to(root.resolve()).as_posix()
+                    except ValueError:
+                        domain = zone.resolve().as_posix()
                     readings.append(PowerReading(self.method, domain, energy_j, max_energy_j, label=label))
         return readings
 
 
-# Add new PowerMeter implementations here; the log schema accepts either energy_j or power_w.
-POWER_METERS: tuple[PowerMeter, ...] = (LinuxPowercapMeter(),)
+class LinuxHwmonMeter:
+    """Read instantaneous power values from Linux hwmon devices."""
+
+    method = "linux-hwmon"
+
+    def __init__(self, root=Path("/sys/class/hwmon")):
+        self.root = Path(root)
+
+    def snapshot(self) -> list[PowerReading]:
+        readings = []
+        if not self.root.is_dir():
+            return readings
+        try:
+            devices = list(self.root.iterdir())
+        except OSError:
+            return readings
+
+        seen_sensors = set()
+        for device in devices:
+            if not device.is_dir():
+                continue
+            try:
+                device_name = (device / "name").read_text().strip()
+                attributes = list(device.iterdir())
+            except OSError:
+                continue
+
+            power_channels = {}
+            for attribute in attributes:
+                match = re.fullmatch(r"power(\d+)_(input|average)", attribute.name)
+                if match:
+                    channel, kind = match.groups()
+                    power_channels.setdefault(channel, {})[kind] = attribute
+
+            for channel, paths in power_channels.items():
+                path = paths.get("average") or paths.get("input")
+                if path is None:
+                    continue
+                sensor_path = path.resolve()
+                if sensor_path in seen_sensors:
+                    continue
+                seen_sensors.add(sensor_path)
+                try:
+                    power_w = int(path.read_text().strip()) / 1_000_000
+                    label_path = device / f"power{channel}_label"
+                    label = label_path.read_text().strip() if label_path.is_file() else f"power{channel}"
+                except (OSError, ValueError):
+                    continue
+                if not math.isfinite(power_w) or power_w < 0:
+                    continue
+                readings.append(
+                    PowerReading(
+                        self.method,
+                        f"{device.resolve().as_posix()}/{label}",
+                        power_w=power_w,
+                        label=label,
+                        scope="unclassified",
+                        include_in_total=False,
+                    )
+                )
+        return readings
+
+
+class NvidiaSmiMeter:
+    """Read NVIDIA GPU board power when the local nvidia-smi utility is available."""
+
+    method = "nvidia-smi"
+    query = "index,pci.bus_id,name,power.draw"
+
+    def __init__(self, executable=None):
+        self.executable = executable
+
+    def snapshot(self) -> list[PowerReading]:
+        executable = self.executable or shutil.which("nvidia-smi")
+        if executable is None:
+            return []
+        try:
+            result = subprocess.run(
+                [
+                    executable,
+                    f"--query-gpu={self.query}",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f"warning: could not read NVIDIA power telemetry: {error}", file=sys.stderr)
+            return []
+        if result.returncode != 0:
+            detail = result.stderr.strip() or f"exit status {result.returncode}"
+            print(f"warning: could not read NVIDIA power telemetry: {detail}", file=sys.stderr)
+            return []
+
+        readings = []
+        for row in csv.reader(result.stdout.splitlines(), skipinitialspace=True):
+            if len(row) != 4:
+                print("warning: ignoring malformed nvidia-smi power reading", file=sys.stderr)
+                continue
+            index, bus_id, name, power = (value.strip() for value in row)
+            try:
+                power_w = float(power)
+            except ValueError:
+                continue
+            if not math.isfinite(power_w) or power_w < 0:
+                continue
+            readings.append(
+                PowerReading(
+                    self.method,
+                    bus_id or index,
+                    power_w=power_w,
+                    label=name or f"GPU {index}",
+                    scope="gpu-board",
+                )
+            )
+        return readings
+
+
+# Prefer counters; instantaneous GPU and hwmon sources are integrated between samples.
+POWER_METERS: tuple[PowerMeter, ...] = (
+    LinuxPowercapMeter(),
+    LinuxHwmonMeter(),
+    NvidiaSmiMeter(),
+)
 
 
 def collect_readings(meters=None):
@@ -91,6 +234,10 @@ def _serialize_reading(reading):
     if reading.power_w is not None:
         result["power_w_kind"] = "instantaneous"
     return result
+
+
+def _include_in_total(measurement):
+    return measurement.get("include_in_total", True)
 
 
 def _counter_delta(previous, current):
@@ -130,6 +277,12 @@ def _load_events(stream):
                 for measurement in event["measurements"]
             ):
                 raise ValueError("each measurement requires method and domain strings")
+            if any(
+                "include_in_total" in measurement
+                and not isinstance(measurement["include_in_total"], bool)
+                for measurement in event["measurements"]
+            ):
+                raise ValueError("measurement include_in_total must be a boolean")
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
             raise SystemExit(f"invalid power.log line {line_number}: {error}")
         events.append(event)
@@ -155,7 +308,8 @@ def _record_event(event_type, path=POWER_LOG, meters=None):
     readings = collect_readings(meters)
     if event_type == "periodic" and not readings:
         raise SystemExit(
-            "no readable power meter is available; periodic snapshots currently require a Linux powercap energy counter"
+            "no readable power sensors are available; check sensor permissions for the cron user "
+            "and the host's supported powercap, hwmon, or GPU telemetry"
         )
 
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -192,11 +346,15 @@ def _record_event(event_type, path=POWER_LOG, meters=None):
         fcntl.flock(log_file.fileno(), fcntl.LOCK_UN)
 
     if event_type == "periodic":
-        estimates = [item["power_w"] for item in measurements if item.get("power_w") is not None]
+        estimates = [
+            item["power_w"]
+            for item in measurements
+            if item.get("power_w") is not None and _include_in_total(item)
+        ]
         if estimates:
-            print(f"recorded power snapshot; estimated average: {sum(estimates):.1f} W")
+            print(f"recorded power snapshot; observed component power: {sum(estimates):.1f} W")
         else:
-            print("recorded power snapshot; average power will be available after the next sample")
+            print("recorded power snapshot; component power will be available after the next sample")
     else:
         print(f"recorded system {event_type} event")
 
@@ -226,7 +384,9 @@ def monthly_energy(events, year, month):
     target_start, target_end = _month_bounds(year, month)
     previous = {}
     totals = {}
+    excluded_totals = {}
     interval_count = 0
+    excluded_interval_count = 0
 
     for event in events:
         current_time = _timestamp(event["timestamp"])
@@ -255,13 +415,17 @@ def monthly_energy(events, year, month):
                 fraction = _overlap_fraction(prior_time, current_time, target_start, target_end)
                 if delta_j is not None and fraction:
                     method = measurement.get("method", "unknown")
-                    totals[method] = totals.get(method, 0.0) + delta_j * fraction
-                    interval_count += 1
+                    if _include_in_total(measurement):
+                        totals[method] = totals.get(method, 0.0) + delta_j * fraction
+                        interval_count += 1
+                    else:
+                        excluded_totals[method] = excluded_totals.get(method, 0.0) + delta_j * fraction
+                        excluded_interval_count += 1
             previous[key] = (event, measurement)
         if event["event"] == "shutdown":
             previous.clear()
 
-    return totals, interval_count
+    return totals, excluded_totals, interval_count, excluded_interval_count
 
 
 def report_month(month, path=POWER_LOG):
@@ -272,15 +436,29 @@ def report_month(month, path=POWER_LOG):
         raise SystemExit("month must use YYYY-MM format")
 
     events = read_power_log(path)
-    totals, intervals = monthly_energy(events, year, month_number)
-    print(f"Power consumption for {year:04d}-{month_number:02d} (UTC)")
-    if not totals:
+    totals, excluded_totals, intervals, excluded_intervals = monthly_energy(events, year, month_number)
+    print(f"Observed component power for {year:04d}-{month_number:02d} (UTC)")
+    if not totals and not excluded_totals:
         print("No measurable power intervals recorded in power.log for this month.")
         return
     for method, energy_j in sorted(totals.items()):
         print(f"{method}: {energy_j / 3_600_000:.3f} kWh")
-    print(f"Total measured energy: {sum(totals.values()) / 3_600_000:.3f} kWh across {intervals} intervals")
-    print("Measurements cover only the power domains reported by the installed meter.")
+    if totals:
+        print(
+            "Combined observed-component subtotal: "
+            f"{sum(totals.values()) / 3_600_000:.3f} kWh across {intervals} intervals"
+        )
+    if excluded_totals:
+        for method, energy_j in sorted(excluded_totals.items()):
+            print(f"{method} (unclassified; excluded from subtotal): {energy_j / 3_600_000:.3f} kWh")
+        print(
+            f"Unclassified readings cover {excluded_intervals} intervals "
+            "and are excluded to avoid double-counting."
+        )
+    print(
+        "This is not whole-system wall energy: unobserved components and PSU conversion losses "
+        "are not included. It covers only the non-overlapping component readings reported by the sensors."
+    )
 
 
 def cmd_power_report(args):

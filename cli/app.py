@@ -107,15 +107,15 @@ def main():
     status_parser.add_argument("--save-log", action="store_true", help="send the full report through the log system")
     sub.add_parser("server-up", help="record a server-up warning", description="Record the server-up warning and forward it to the configured warning webhook.")
 
-    record_parser = sub.add_parser("record", help="record a power or system event", description="Append a UTC power meter snapshot or system event to cli/power.log.")
+    record_parser = sub.add_parser("record", help="record a power or system event", description="Append power sensor readings or system events to cli/power.log.")
     record_sub = record_parser.add_subparsers(dest="event", required=True)
-    record_sub.add_parser("periodic", help="record a meter snapshot", description="Read available power meters and append a UTC snapshot to cli/power.log.")
+    record_sub.add_parser("periodic", help="record power sensor readings", description="Read available power sensors and append a UTC snapshot to cli/power.log.")
     record_sub.add_parser("shutdown", help="record a shutdown boundary", description="Append a UTC shutdown event to cli/power.log to close power measurement intervals.")
     record_sub.add_parser("poweron", help="record a power-on boundary", description="Append a UTC power-on event to cli/power.log to begin new power measurement intervals.")
 
-    power_parser = sub.add_parser("power", help="report measured power usage", description="Report measured power use from the local power log.")
+    power_parser = sub.add_parser("power", help="report observed component power", description="Report observed component power from the local power log; this is not whole-system wall usage.")
     power_sub = power_parser.add_subparsers(dest="power_action", required=True)
-    power_report_parser = power_sub.add_parser("report", help="report measured power use for a month", description="Calculate measured energy intervals overlapping a UTC calendar month.")
+    power_report_parser = power_sub.add_parser("report", help="report component energy for a month", description="Calculate observed component energy intervals overlapping a UTC calendar month.")
     power_report_parser.add_argument("--month", metavar="YYYY-MM", help="UTC month (defaults to the current month)")
 
     beaker_parser = sub.add_parser("beaker", help="manage one beaker", description="Inspect or control one beaker by configured name or alias.")

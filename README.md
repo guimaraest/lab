@@ -62,14 +62,14 @@ scheduled tasks are declared in `/etc/crontab`.
 | schedule | user | command | purpose |
 |---|---|---|---|
 | every hour | `<user>` | `cli.py status --save-log` | collect and save lab status |
-| every hour | `<user>` | `cli.py record periodic` | record power meter snapshot |
+| every minute | `<user>` | `cli.py record periodic` | record power sensor readings |
 | daily at 04:00 | `<user>` | `cli.py restart --tolerance=high` | restart lab services |
 
 example configuration:
 
 ```cron
 0 * * * * <user> /usr/bin/python3 <lab-directory>/cli.py status --save-log
-0 * * * * <user> /usr/bin/python3 <lab-directory>/cli.py record periodic
+* * * * * <user> /usr/bin/python3 <lab-directory>/cli.py record periodic
 0 4 * * * <user> /usr/bin/python3 <lab-directory>/cli.py restart --tolerance=high
 ```
 
