@@ -4,6 +4,7 @@ beakers:
   nextcloud:
     aliases: [nas]
     main_service: app
+    enabled: false
     autostart: true
     allow_restart: true
     depends_on: []
@@ -12,13 +13,14 @@ beakers:
     aliases: [cloudflare, tunnel]
     main_service: cloudflared
     autostart: true
+    enabled: false
     allow_restart: true
     depends_on: [nextcloud, status_endpoint, youtube, jellyfin, cea]
     tests: []
   cea:
     aliases: []
     main_service: cea
-    enabled: true
+    enabled: false
     autostart: true
     allow_restart: true
     depends_on: []
@@ -27,6 +29,7 @@ beakers:
     aliases: []
     main_service: status_endpoint
     autostart: true
+    enabled: false
     allow_restart: true
     depends_on: []
     tests: []
@@ -42,7 +45,7 @@ beakers:
   youtube:
     aliases: []
     main_service: yt-dlp-web
-    enabled: true
+    enabled: false
     autostart: false
     allow_restart: true
     depends_on: []
@@ -58,6 +61,7 @@ beakers:
   minecraft:
     aliases: []
     main_service: minecraft
+    enabled: true
     autostart: true
     allow_restart: true
     depends_on: []

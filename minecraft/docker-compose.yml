@@ -46,7 +46,7 @@ services:
         §6§lSERVER DOS CRIA
         §7[ §f1.26.3 §7]
 
-      DIFFICULTY: "normal"
+      DIFFICULTY: "hard"
       MAX_PLAYERS: 20
 
       MODE: survival
