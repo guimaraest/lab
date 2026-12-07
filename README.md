@@ -6,7 +6,7 @@ repo for compose files
 
 the homelab structure is declarated in docker and config files that encapsulate its behaviour to a single repo
 
-~/lab folder in the server
+`~/lab` folder in the server  
 https://github.com/guimaraest/lab
 
 some files are left uncommited:
@@ -24,7 +24,7 @@ both the server and client have this setup:
 - fail2ban on ssh
 - unattended-upgrades & apt-listchanges enabled
 
-server has a single port open to lan for ssh (tcp), it is not 22
+server has a single port open to lan for ssh (tcp), it is not 22  
 the client has an ssh key into server, client has ssh configured but disabled (only one way control)
 
 > client --> server
@@ -51,7 +51,6 @@ lab beaker <BEAKER> attach [SERVICE]
 lab beaker <BEAKER> flag autostart {true|false}
 ```
 
-
 ## automation
 
 the homelab uses cron and systemd to automate periodic tasks and record system lifecycle events.
@@ -62,16 +61,16 @@ scheduled tasks are declared in `/etc/crontab`.
 
 | schedule | user | command | purpose |
 |---|---|---|---|
-| every hour | thiago | `cli.py status --save-log` | collect and save lab status |
-| every hour | thiago | `cli.py record periodic` | record power meter snapshot |
-| daily at 04:00 | thiago | `cli.py restart --tolerance=high` | restart lab services |
+| every hour | `<user>` | `cli.py status --save-log` | collect and save lab status |
+| every hour | `<user>` | `cli.py record periodic` | record power meter snapshot |
+| daily at 04:00 | `<user>` | `cli.py restart --tolerance=high` | restart lab services |
 
 example configuration:
 
 ```cron
-0 * * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py status --save-log
-0 * * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py record periodic
-0 4 * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py restart --tolerance=high
+0 * * * * <user> /usr/bin/python3 <lab-directory>/cli.py status --save-log
+0 * * * * <user> /usr/bin/python3 <lab-directory>/cli.py record periodic
+0 4 * * * <user> /usr/bin/python3 <lab-directory>/cli.py restart --tolerance=high
 ```
 
 cron runs independently of user sessions.
@@ -93,8 +92,8 @@ After=local-fs.target
 
 [Service]
 Type=oneshot
-User=thiago
-ExecStart=/usr/bin/python3 /home/thiago/lab/cli.py record poweron
+User=<user>
+ExecStart=/usr/bin/python3 <lab-directory>/cli.py record poweron
 
 [Install]
 WantedBy=multi-user.target
@@ -112,8 +111,8 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-User=thiago
-ExecStart=/usr/bin/python3 /home/thiago/lab/cli.py record shutdown
+User=<user>
+ExecStart=/usr/bin/python3 <lab-directory>/cli.py record shutdown
 
 [Install]
 WantedBy=shutdown.target
