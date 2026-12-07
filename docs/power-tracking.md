@@ -4,12 +4,20 @@ Power records are stored as JSON Lines in `cli/power.log`. This file is the sole
 input to `lab power report`; the report does not read historical usage from
 system sensors or another database.
 
-The initial meter reads cumulative energy counters exposed by Linux powercap.
-Those counters are commonly CPU package domains, so the result is metered-domain
-energy and may not represent whole-system or wall power. The power module has a
-`PowerMeter` interface that also supports instantaneous-watt readings from a
-future backend. Counter readings are totaled by deltas; watt readings are
+The collector prefers cumulative energy counters exposed by Linux powercap.
+These commonly report CPU/package energy rather than whole-system consumption.
+it can also read instantaneous power from Linux hwmon and, when `nvidia-smi` is
+already installed, NVIDIA GPU board power. Generic hwmon sources are retained
+for visibility but excluded from the combined subtotal because their scope
+cannot be reliably identified; this avoids adding potentially overlapping
+sensors. Counter readings are totaled by deltas; instantaneous readings are
 integrated between samples.
+
+The report's combined component subtotal is not wall power. It excludes
+unobserved components and PSU conversion losses, and software sensors alone
+cannot establish total AC input or be calibrated to it. A sensor's availability
+depends on the host, driver, and permissions granted to the cron user.
+Power commands use compact terminal panels and tables; displayed text is lowercase.
 
 ## Commands
 
@@ -23,25 +31,27 @@ python3 /path/to/lab/cli.py power report --month 2026-11
 
 The report month is UTC. The default report month is the current UTC month.
 
-`record periodic` requires at least one readable supported energy counter and
-fails explicitly when none is available. The shutdown and poweron commands
-still record their events when a meter is unavailable; their measurements will
-be empty. The next periodic sample after a recorded poweron establishes a new
+`record periodic` requires at least one readable supported sensor and fails
+explicitly when none is available. The shutdown and poweron commands still
+record their events when a sensor is unavailable; their measurements will be
+empty. The next periodic sample after a recorded poweron establishes a new
 counter baseline so a reboot reset is not counted as negative or fictitious
 energy.
 
 ## Cron sampling
 
-Add this line to the crontab for a user that can read the host powercap counters:
+Add this line to the crontab for a user that can read the host's supported
+power sensors:
 
 ```cron
-*/5 * * * * /usr/bin/python3 /path/to/lab/cli.py record periodic
+* * * * * /usr/bin/python3 /path/to/lab/cli.py record periodic
 ```
 
-This samples every five minutes. Change `*/5` to the desired cron minute
-interval, for example `*/10` for every ten minutes. Replace `/path/to/lab` with
-the repository's absolute path. The CLI writes directly to `cli/power.log`; no
-crontab or cron configuration is installed by the CLI.
+This samples every minute. Frequent sampling is needed to integrate
+instantaneous power readings and improves allocation at month boundaries;
+cumulative energy counters still capture energy between samples. Replace
+`/path/to/lab` with the repository's absolute path. The CLI writes directly to
+`cli/power.log`; no crontab or cron configuration is installed by the CLI.
 
 ## systemd hooks
 

@@ -124,8 +124,11 @@ class PowerSensorTest(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             power.report_month("2026-12", path=log_path)
 
-        self.assertIn("Combined observed-component subtotal: 0.004 kWh", output.getvalue())
-        self.assertIn("linux-hwmon (unclassified; excluded from subtotal): 0.000 kWh", output.getvalue())
+        self.assertEqual(output.getvalue(), output.getvalue().lower())
+        self.assertIn("observed component subtotal", output.getvalue())
+        self.assertIn("0.004 kwh", output.getvalue())
+        self.assertIn("unclassified; excluded", output.getvalue())
+        self.assertIn("0.000 kwh", output.getvalue())
         self.assertIn("not whole-system wall energy", output.getvalue())
 
 

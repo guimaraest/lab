@@ -14,11 +14,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Protocol
 
+from rich.console import Console
+from rich.markup import escape
+from rich.panel import Panel
+from rich.table import Table
+
 from cli.constants import CLI_ROOT
 
 POWER_LOG = CLI_ROOT / "power.log"
 SCHEMA_VERSION = 1
 EVENTS = {"periodic", "shutdown", "poweron"}
+POWER_INDIGO = "#6366F1"
+POWER_INDIGO_FILL = "#818CF8"
+POWER_INDIGO_LIGHT = "#A78BFA"
 
 
 @dataclass(frozen=True)
@@ -179,11 +187,11 @@ class NvidiaSmiMeter:
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
-            print(f"warning: could not read NVIDIA power telemetry: {error}", file=sys.stderr)
+            print(f"warning: could not read nvidia power telemetry: {error}".lower(), file=sys.stderr)
             return []
         if result.returncode != 0:
-            detail = result.stderr.strip() or f"exit status {result.returncode}"
-            print(f"warning: could not read NVIDIA power telemetry: {detail}", file=sys.stderr)
+            detail = result.stderr.strip().lower() or f"exit status {result.returncode}"
+            print(f"warning: could not read nvidia power telemetry: {detail}".lower(), file=sys.stderr)
             return []
 
         readings = []
@@ -240,6 +248,17 @@ def _include_in_total(measurement):
     return measurement.get("include_in_total", True)
 
 
+def _print_message(message, title="power"):
+    Console().print(
+        Panel(
+            escape(message.lower()),
+            title=f"[bold {POWER_INDIGO}]{title.lower()}[/bold {POWER_INDIGO}]",
+            border_style=POWER_INDIGO_FILL,
+            expand=False,
+        )
+    )
+
+
 def _counter_delta(previous, current):
     old = previous.get("energy_j")
     new = current.get("energy_j")
@@ -284,7 +303,7 @@ def _load_events(stream):
             ):
                 raise ValueError("measurement include_in_total must be a boolean")
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
-            raise SystemExit(f"invalid power.log line {line_number}: {error}")
+            raise SystemExit(f"invalid power.log line {line_number}: {str(error).lower()}")
         events.append(event)
     return events
 
@@ -352,11 +371,11 @@ def _record_event(event_type, path=POWER_LOG, meters=None):
             if item.get("power_w") is not None and _include_in_total(item)
         ]
         if estimates:
-            print(f"recorded power snapshot; observed component power: {sum(estimates):.1f} W")
+            _print_message(f"recorded power snapshot; observed component power: {sum(estimates):.1f} w")
         else:
-            print("recorded power snapshot; component power will be available after the next sample")
+            _print_message("recorded power snapshot; component power will be available after the next sample")
     else:
-        print(f"recorded system {event_type} event")
+        _print_message(f"recorded system {event_type} event")
 
 
 def cmd_record(args):
@@ -433,31 +452,68 @@ def report_month(month, path=POWER_LOG):
         year, month_number = (int(part) for part in month.split("-", 1))
         datetime(year, month_number, 1)
     except (ValueError, TypeError):
-        raise SystemExit("month must use YYYY-MM format")
+        raise SystemExit("month must use yyyy-mm format")
 
     events = read_power_log(path)
     totals, excluded_totals, intervals, excluded_intervals = monthly_energy(events, year, month_number)
-    print(f"Observed component power for {year:04d}-{month_number:02d} (UTC)")
+    console = Console()
     if not totals and not excluded_totals:
-        print("No measurable power intervals recorded in power.log for this month.")
+        _print_message("no measurable power intervals recorded in power.log for this month", "power report")
         return
-    for method, energy_j in sorted(totals.items()):
-        print(f"{method}: {energy_j / 3_600_000:.3f} kWh")
+
+    summary = Table(box=None, show_header=False, padding=(0, 1), expand=False)
+    summary.add_column("label", style="bold", no_wrap=True)
+    summary.add_column("value")
+    summary.add_row("month", f"{year:04d}-{month_number:02d} (utc)")
     if totals:
-        print(
-            "Combined observed-component subtotal: "
-            f"{sum(totals.values()) / 3_600_000:.3f} kWh across {intervals} intervals"
+        summary.add_row(
+            "observed component subtotal",
+            f"{sum(totals.values()) / 3_600_000:.3f} kwh across {intervals} intervals",
         )
+    console.print(
+        Panel(
+            summary,
+            title=f"[bold {POWER_INDIGO}]power report[/bold {POWER_INDIGO}]",
+            border_style=POWER_INDIGO_FILL,
+            expand=False,
+        )
+    )
+
+    sources = Table(box=None, show_header=True, header_style=POWER_INDIGO_LIGHT, padding=(0, 1), expand=False)
+    sources.add_column("source", no_wrap=True)
+    sources.add_column("energy", no_wrap=True)
+    sources.add_column("status", no_wrap=True)
+    for method, energy_j in sorted(totals.items()):
+        sources.add_row(escape(str(method).lower()), f"{energy_j / 3_600_000:.3f} kwh", "included")
     if excluded_totals:
         for method, energy_j in sorted(excluded_totals.items()):
-            print(f"{method} (unclassified; excluded from subtotal): {energy_j / 3_600_000:.3f} kWh")
-        print(
-            f"Unclassified readings cover {excluded_intervals} intervals "
-            "and are excluded to avoid double-counting."
+            sources.add_row(
+                escape(str(method).lower()),
+                f"{energy_j / 3_600_000:.3f} kwh",
+                "unclassified; excluded",
+            )
+    if sources.row_count:
+        console.print(
+            Panel(
+                sources,
+                title=f"[bold {POWER_INDIGO_LIGHT}]sensor breakdown[/bold {POWER_INDIGO_LIGHT}]",
+                border_style=POWER_INDIGO_LIGHT,
+                expand=False,
+            )
         )
-    print(
-        "This is not whole-system wall energy: unobserved components and PSU conversion losses "
-        "are not included. It covers only the non-overlapping component readings reported by the sensors."
+    note = (
+        "not whole-system wall energy: unobserved components and psu conversion losses are not included. "
+        "unclassified readings are excluded to avoid double-counting."
+    )
+    if excluded_totals:
+        note += f" unclassified readings cover {excluded_intervals} intervals."
+    console.print(
+        Panel(
+            note,
+            title=f"[bold {POWER_INDIGO}]limitations[/bold {POWER_INDIGO}]",
+            border_style=POWER_INDIGO_FILL,
+            expand=False,
+        )
     )
 
 
