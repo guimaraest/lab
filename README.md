@@ -50,3 +50,128 @@ lab beaker <BEAKER> restart [--build] [--logs] [-d | --detach] [--tolerance low|
 lab beaker <BEAKER> attach [SERVICE]
 lab beaker <BEAKER> flag autostart {true|false}
 ```
+
+
+## automation
+
+the homelab uses cron and systemd to automate periodic tasks and record system lifecycle events.
+
+### cron
+
+scheduled tasks are declared in `/etc/crontab`.
+
+| schedule | user | command | purpose |
+|---|---|---|---|
+| every hour | thiago | `cli.py status --save-log` | collect and save lab status |
+| every hour | thiago | `cli.py record periodic` | record power meter snapshot |
+| daily at 04:00 | thiago | `cli.py restart --tolerance=high` | restart lab services |
+
+example configuration:
+
+```cron
+0 * * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py status --save-log
+0 * * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py record periodic
+0 4 * * * thiago /usr/bin/python3 /home/thiago/lab/cli.py restart --tolerance=high
+```
+
+cron runs independently of user sessions.
+
+### systemd
+
+systemd manages system lifecycle events that cannot reliably be handled by cron.
+
+two custom oneshot services are installed under `/etc/systemd/system/`.
+
+**lab-record-poweron.service**
+
+runs during system boot, after local filesystems are mounted.
+
+```ini
+[Unit]
+Description=Record lab power-on event
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=thiago
+ExecStart=/usr/bin/python3 /home/thiago/lab/cli.py record poweron
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**lab-record-shutdown.service**
+
+runs during an orderly system shutdown.
+
+```ini
+[Unit]
+Description=Record lab shutdown event
+DefaultDependencies=no
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+User=thiago
+ExecStart=/usr/bin/python3 /home/thiago/lab/cli.py record shutdown
+
+[Install]
+WantedBy=shutdown.target
+```
+
+enable the services:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable lab-record-poweron.service
+sudo systemctl enable lab-record-shutdown.service
+```
+
+### power logging
+
+the `lab record` command appends power meter snapshots and lifecycle events to `cli/power.log`.
+
+available commands:
+
+```bash
+lab record periodic
+lab record poweron
+lab record shutdown
+```
+
+- `periodic`: records a power meter snapshot.
+- `poweron`: records a system boot event.
+- `shutdown`: records an orderly shutdown event.
+
+timestamps are stored in utc.
+
+### maintenance
+
+inspect scheduled cron jobs:
+
+```bash
+sudo cat /etc/crontab
+sudo ls -lah /etc/cron.d/
+```
+
+inspect systemd services:
+
+```bash
+systemctl status lab-record-poweron.service
+systemctl status lab-record-shutdown.service
+```
+
+inspect execution logs:
+
+```bash
+journalctl -u lab-record-poweron.service
+journalctl -u lab-record-shutdown.service
+```
+
+reload systemd after modifying service files:
+
+```bash
+sudo systemctl daemon-reload
+```
+
+**limitations:** shutdown events are only recorded when systemd performs an orderly shutdown. sudden power loss cannot execute the shutdown service. power-on events are recorded on the next successful boot.
