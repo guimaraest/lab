@@ -1,7 +1,7 @@
 services:
   cloudflared: true
   jellyfin: false
-  minecraft: true
+  minecraft: false
   nextcloud: true
   servarr: false
-  youtube: true
+  youtube: false
