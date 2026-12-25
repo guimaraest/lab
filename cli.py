@@ -65,7 +65,13 @@ def logger() -> logging.Logger:
 
 
 def compose_command(directory: Path, operation: str, flags: list[str], service: str | None = None) -> list[str]:
-    command = ["docker", "compose", "--project-name", directory.name, "--file", "docker-compose.yml", operation]
+    command = [
+        "docker", "compose",
+        "--project-name", directory.name,
+        "--file", "docker-compose.yml",
+        "--env-file", str(directory / ".env"),
+        operation,
+    ]
     command.extend(flags)
     if service:
         command.append(service)
