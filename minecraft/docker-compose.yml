@@ -27,6 +27,7 @@ services:
         mc2discord
         chunky
         floodgate
+        player-ping
 
       MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
       MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE: "release"
@@ -44,7 +45,7 @@ services:
         §6§lSERVER DOS CRIA
         §7[ §f1.26.3 §7]
 
-      DIFFICULTY: "hard"
+      DIFFICULTY: "normal"
       MAX_PLAYERS: 20
 
       MODE: survival
