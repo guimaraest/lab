@@ -1,42 +1,7 @@
-restart_max_retries: 5
-
-beakers:
-  nextcloud:
-    enabled: false
-    autostart: false
-    allow_restart: false
-    depends_on: []
-  cloudflared:
-    autostart: false
-    enabled: false
-    allow_restart: false
-    depends_on: []
-  cea:
-    enabled: false
-    autostart: false
-    allow_restart: false
-    depends_on: []
-  status:
-    autostart: true
-    enabled: false
-    allow_restart: false
-    depends_on: []
-  servarr:
-    enabled: false
-    autostart: false
-    allow_restart: false
-    depends_on: []
-  youtube:
-    enabled: false
-    autostart: false
-    allow_restart: false
-    depends_on: []
-  jellyfin:
-    enabled: false
-    autostart: false
-    allow_restart: false
-    depends_on: []
-  minecraft:
-    autostart: true
-    allow_restart: true
-    depends_on: []
+services:
+  cloudflared: true
+  jellyfin: false
+  minecraft: true
+  nextcloud: true
+  servarr: false
+  youtube: true

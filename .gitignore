@@ -14,6 +14,7 @@ __pycache__/
 /cli/lab_logs.log
 /cli/power.log
 /cli/.lock
+/lab.log
 .venv/
 venv/
 *.egg-info/
