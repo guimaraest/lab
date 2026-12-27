@@ -1,16 +1,16 @@
-http://nextcloud.home.arpa {
+http://nas.home.arpa {
 	reverse_proxy nextcloud:80
 }
 
-http://jellyfin.home.arpa {
+http://media.home.arpa {
 	reverse_proxy jellyfin-app:8096
 }
 
-http://youtube.home.arpa {
+http://yt.home.arpa {
 	reverse_proxy yt-dlp-web:8080
 }
 
-http://adguard.home.arpa {
+http://dns.home.arpa {
 	reverse_proxy adguard:3000
 }
 
