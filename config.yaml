@@ -1,6 +1,6 @@
 services:
   cloudflared: true
-  jellyfin: false
+  jellyfin: true
   minecraft: false
   nextcloud: true
   servarr: false
