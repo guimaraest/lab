@@ -1,0 +1,47 @@
+http://nextcloud.home.arpa {
+	reverse_proxy nextcloud:80
+}
+
+http://jellyfin.home.arpa {
+	reverse_proxy jellyfin-app:8096
+}
+
+http://youtube.home.arpa {
+	reverse_proxy yt-dlp-web:8080
+}
+
+http://adguard.home.arpa {
+	reverse_proxy adguard:3000
+}
+
+http://sonarr.home.arpa {
+	reverse_proxy sonarr:8989
+}
+
+http://radarr.home.arpa {
+	reverse_proxy radarr:7878
+}
+
+http://lidarr.home.arpa {
+	reverse_proxy lidarr:8686
+}
+
+http://bazarr.home.arpa {
+	reverse_proxy bazarr:6767
+}
+
+http://seerr.home.arpa {
+	reverse_proxy seerr:5055
+}
+
+http://prowlarr.home.arpa {
+	reverse_proxy gluetun:9696
+}
+
+http://qbittorrent.home.arpa {
+	reverse_proxy gluetun:8080
+}
+
+http://nzbget.home.arpa {
+	reverse_proxy gluetun:6789
+}

@@ -24,11 +24,14 @@ services:
       - ${DATA_PATH:?Set DATA_PATH in the root .env}/jellyfin/shows:/media/shows:ro
 
     networks:
-      - lab-net
+      - tunnel-net
+      - lan-net
 
     security_opt:
       - no-new-privileges:true
 
 networks:
-  lab-net:
+  tunnel-net:
+    external: true
+  lan-net:
     external: true

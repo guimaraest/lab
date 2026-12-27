@@ -56,11 +56,18 @@ services:
       timeout: 3s
       retries: ${HEALTHCHECK_RETRIES:?Set HEALTHCHECK_RETRIES in the root .env}
     networks:
-      - lab-net
-      - internal
+      tunnel-net:
+        aliases:
+          - nextcloud
+      lan-net:
+        aliases:
+          - nextcloud
+      internal: {}
 
 networks:
-  lab-net:
+  tunnel-net:
+    external: true
+  lan-net:
     external: true
   internal:
     internal: true

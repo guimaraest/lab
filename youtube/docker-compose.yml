@@ -22,11 +22,11 @@ services:
     security_opt:
       - no-new-privileges:true
     networks:
-      - lab-net
+      - lan-net
       - ext-net
 
 networks:
-  lab-net:
+  lan-net:
     external: true
   ext-net:
     external: true

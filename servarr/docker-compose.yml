@@ -7,6 +7,8 @@ networks:
     ipam:
       config:
         - subnet: 172.39.0.0/24
+  lan-net:
+    external: true
 
 services:
   gluetun:
@@ -19,6 +21,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_GLUETUN:?Set SET_IP_GLUETUN in the root .env}
+      lan-net: {}
     ports:
       - 8080:8080 # qbittorrent web interface
       - 6789:6789 # nzbget
@@ -168,6 +171,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_SONARR:?Set SET_IP_SONARR in the root .env}
+      lan-net: {}
 
   radarr:
     image: lscr.io/linuxserver/radarr:latest
@@ -194,6 +198,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_RADARR:?Set SET_IP_RADARR in the root .env}
+      lan-net: {}
 
   lidarr:
     container_name: lidarr
@@ -220,6 +225,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_LIDARR:?Set SET_IP_LIDARR in the root .env}
+      lan-net: {}
 
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
@@ -246,6 +252,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_BAZARR:?Set SET_IP_BAZARR in the root .env}
+      lan-net: {}
 
   seerr:
     container_name: seerr
@@ -271,6 +278,7 @@ services:
     networks:
       servarrnetwork:
         ipv4_address: ${SET_IP_SEERR:?Set SET_IP_SEERR in the root .env}
+      lan-net: {}
 
   # jellystat-db:
   #   image: postgres:18.1

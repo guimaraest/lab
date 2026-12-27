@@ -1,7 +1,8 @@
 services:
-  cloudflared: true
+  cloudflared: false
+  lan: true
   jellyfin: true
   minecraft: false
   nextcloud: true
   servarr: false
-  youtube: false
+  youtube: true

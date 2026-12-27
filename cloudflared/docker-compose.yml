@@ -14,11 +14,11 @@ services:
       timeout: 10s
       retries: ${HEALTHCHECK_RETRIES:?Set HEALTHCHECK_RETRIES in the root .env}
     networks:
-      - lab-net
+      - tunnel-net
       - ext-net
 
 networks:
-  lab-net:
+  tunnel-net:
     external: true
   ext-net:
     external: true

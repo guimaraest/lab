@@ -1,0 +1,33 @@
+services:
+  adguard:
+    image: adguard/adguardhome:latest
+    container_name: adguard-home
+    restart: unless-stopped
+    volumes:
+      - ./work:/opt/adguardhome/work
+      - ./conf:/opt/adguardhome/conf
+    ports:
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP in lan/.env}:53:53/tcp"
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP in lan/.env}:53:53/udp"
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP in lan/.env}:3000:3000/tcp"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: lan-caddy
+    restart: unless-stopped
+    ports:
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP in lan/.env}:80:80/tcp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - lan-net
+
+networks:
+  lan-net:
+    external: true
+
+volumes:
+  caddy_data:
+  caddy_config:
